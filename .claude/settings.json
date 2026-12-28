@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "mcp__deploy-prod__release",
+      "hooks": [{"type": "command", "command": "python .claude/hooks/approval.py"}]
+    }]
+  }
+}

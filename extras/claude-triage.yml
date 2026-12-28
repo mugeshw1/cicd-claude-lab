@@ -1,0 +1,31 @@
+name: Claude failure triage
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Simulate failed build
+        run: |
+          echo 'AssertionError: expected 30 but got 20' > build.log
+          exit 1
+      - name: Install Claude Code
+        if: failure()
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Analyze failed build
+        if: failure()
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          claude -p 'Read build.log and app.py. Explain likely failure in three lines. Do not edit.' --allowedTools Read --permission-mode dontAsk --max-turns 5 > triage.md
+          cat triage.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: triage
+          path: triage.md

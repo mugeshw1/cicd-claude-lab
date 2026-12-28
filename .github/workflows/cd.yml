@@ -1,0 +1,59 @@
+name: Traditional CD lab
+on:
+  workflow_dispatch:
+    inputs:
+      error_rate:
+        description: Simulated staging error rate (try 3)
+        default: '0.2'
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -v
+  dev:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/deploy.py dev release --version "$GITHUB_SHA"
+  staging:
+    needs: dev
+    runs-on: ubuntu-latest
+    environment: staging
+    outputs:
+      healthy: ${{ steps.health.outputs.healthy }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy and check health
+        id: health
+        env:
+          ERROR_RATE: ${{ inputs.error_rate }}
+        run: |
+          python scripts/deploy.py staging release --version "$GITHUB_SHA" --error-rate "$ERROR_RATE"
+          python scripts/deploy.py staging status
+          if python -c 'import json; assert json.load(open("state/staging.json"))["error_rate"] <= 1'; then
+            echo 'healthy=true' >> "$GITHUB_OUTPUT"
+          else
+            python scripts/deploy.py staging rollback
+            echo 'healthy=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-state
+          path: state/staging.json
+  prod:
+    needs: staging
+    if: needs.staging.outputs.healthy == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/deploy.py prod release --version "$GITHUB_SHA"

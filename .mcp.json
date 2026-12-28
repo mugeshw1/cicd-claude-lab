@@ -1,0 +1,37 @@
+{
+  "mcpServers": {
+    "deploy-dev": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "scripts/mcp_server.py",
+        "dev"
+      ],
+      "env": {
+        "LAB_TOKEN": "${DEPLOY_DEV_TOKEN:-missing}"
+      }
+    },
+    "deploy-staging": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "scripts/mcp_server.py",
+        "staging"
+      ],
+      "env": {
+        "LAB_TOKEN": "${DEPLOY_STAGING_TOKEN:-missing}"
+      }
+    },
+    "deploy-prod": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "scripts/mcp_server.py",
+        "prod"
+      ],
+      "env": {
+        "LAB_TOKEN": "${DEPLOY_PROD_TOKEN:-missing}"
+      }
+    }
+  }
+}

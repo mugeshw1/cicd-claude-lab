@@ -1,0 +1,41 @@
+name: Claude staging lab
+on:
+  workflow_dispatch:
+    inputs:
+      error_rate:
+        type: string
+        default: '0.2'
+        description: Simulated error rate
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Claude orchestrates staging
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DEPLOY_STAGING_TOKEN: ${{ secrets.DEPLOY_STAGING_TOKEN }}
+          LAB_ERROR_RATE: ${{ inputs.error_rate }}
+        run: |
+          claude -p "Use staging MCP release for version $GITHUB_SHA, then status. If error_rate exceeds 1, rollback and verify status. Summarize." --mcp-config .mcp.json --strict-mcp-config --allowedTools 'mcp__deploy-staging__release,mcp__deploy-staging__status,mcp__deploy-staging__rollback' --permission-mode dontAsk --max-turns 10 > release-notes.md
+          cat release-notes.md
+      - name: Verify outcome independently
+        env:
+          ERROR_RATE: ${{ inputs.error_rate }}
+        run: |
+          python -c 'import json,os; s=json.load(open("state/staging.json")); assert s["current"] == ("v1.0" if float(os.environ["ERROR_RATE"]) > 1 else os.environ["GITHUB_SHA"]); assert s["error_rate"] <= 1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: claude-release
+          path: |
+            release-notes.md
+            state/staging.json
